@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Faculty Login</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="login">
+    <form class="card" id="form">
+      <h1>Faculty Portal</h1>
+      <label for="code">Faculty code</label>
+      <input id="code" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="submit">Log in</button>
+      <p class="msg" id="msg" role="alert"></p>
+    </form>
+  </div>
+  <script type="module">
+    import { login, logout, watchUser, roleOf, validCode } from "./firebase.js";
+    const $ = id => document.getElementById(id);
+
+    watchUser(async user => {
+      if (!user) return;
+      try {
+        const { role } = await roleOf(user.uid);
+        if (role === "admin") location.replace("admin.html");
+        else if (role === "faculty") location.replace("faculty.html");
+        else { $("msg").textContent = "This account has no access. Contact the admin."; setTimeout(logout, 2500); }
+      } catch (e) {
+        $("msg").textContent = "Could not read the database. Check the database rules.";
+        $("submit").disabled = false;
+      }
+    });
+
+    $("form").addEventListener("submit", async event => {
+      event.preventDefault();
+      $("msg").textContent = "";
+      if (!validCode($("code").value)) { $("msg").textContent = "Enter a valid faculty code."; return; }
+      $("submit").disabled = true;
+      try { await login($("code").value, $("password").value); }
+      catch (e) {
+        $("msg").textContent = e.code === "auth/too-many-requests"
+          ? "Too many attempts. Try again later." : "Wrong faculty code or password.";
+        $("submit").disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

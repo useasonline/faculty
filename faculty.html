@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My Classes</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="page" hidden>
+    <header>
+      <div class="avatar" id="avatar"></div>
+      <div class="who"><b id="name"></b><span id="details"></span></div>
+      <button class="light" id="logout">Log out</button>
+    </header>
+    <main>
+      <section class="card">
+        <h2>Class exam status</h2>
+        <div class="row">
+          <div><label for="class">Class</label><select id="class"></select></div>
+          <div><label for="exam">Exam</label><select id="exam"></select></div>
+          <div><label for="search">Search</label><input id="search" placeholder="Roll no or name"></div>
+        </div>
+        <button id="download" disabled>Download Excel sheet</button>
+        <p class="hint" id="summary"></p>
+        <div class="table"><table>
+          <thead><tr><th>Roll No</th><th>Name</th><th>Exam</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+      </section>
+      <form class="card" id="passwordForm">
+        <h2>Change my password</h2>
+        <div class="row">
+          <div><label for="old">Current password</label><input id="old" type="password" autocomplete="current-password" required></div>
+          <div><label for="new">New password (8 or more)</label><input id="new" type="password" autocomplete="new-password" minlength="8" required></div>
+        </div>
+        <button class="light">Update password</button>
+        <p class="msg" id="msg" role="status"></p>
+      </form>
+    </main>
+  </div>
+  <script type="module">
+    import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
+    import { watchUser, roleOf, read, logout, changePassword } from "./firebase.js";
+    const $ = id => document.getElementById(id);
+    let all = [], shown = [];
+
+    watchUser(async user => {
+      if (!user) return location.replace("index.html");
+      const { role, profile } = await roleOf(user.uid);
+      if (role !== "faculty") return location.replace("index.html");
+      $("name").textContent = profile.name;
+      $("details").textContent = profile.code + (profile.department ? " · " + profile.department : "");
+      $("avatar").textContent = profile.name.trim().charAt(0).toUpperCase();
+      for (const [id, name] of Object.entries(profile.classes || {})) $("class").add(new Option(name, id));
+      $("page").hidden = false;
+      loadClass();
+    });
+
+    async function loadClass() {
+      const id = $("class").value;
+      all = []; $("exam").length = 0; $("exam").add(new Option("All exams", ""));
+      render();
+      if (!id) { $("summary").textContent = "No class assigned yet. Contact the admin."; return; }
+      $("summary").textContent = "Loading…";
+      const data = await read("records/" + id);
+      if (id !== $("class").value) return;
+      all = Object.values(data || {}).sort((a, b) =>
+        a.roll.localeCompare(b.roll, undefined, { numeric: true }) || a.exam.localeCompare(b.exam));
+      for (const exam of [...new Set(all.map(r => r.exam))]) $("exam").add(new Option(exam, exam));
+      render();
+    }
+
+    function render() {
+      const text = $("search").value.trim().toLowerCase(), exam = $("exam").value;
+      shown = all.filter(r => (!exam || r.exam === exam) && (r.roll + " " + r.name).toLowerCase().includes(text));
+      $("rows").replaceChildren(...shown.map(r => {
+        const tr = document.createElement("tr");
+        for (const value of [r.roll, r.name, r.exam, r.status]) tr.insertCell().textContent = value;
+        return tr;
+      }));
+      const counts = {};
+      for (const r of shown) counts[r.status] = (counts[r.status] || 0) + 1;
+      $("summary").textContent = shown.length
+        ? shown.length + " records · " + Object.entries(counts).map(([k, v]) => k + ": " + v).join(", ")
+        : "No records to show.";
+      $("download").disabled = !shown.length;
+    }
+
+    $("class").onchange = loadClass;
+    $("exam").onchange = render;
+    $("search").oninput = render;
+    $("logout").onclick = logout;
+    $("download").onclick = () => {
+      const sheet = XLSX.utils.json_to_sheet(shown.map(r =>
+        ({ "Roll No": r.roll, "Name": r.name, "Exam": r.exam, "Status": r.status })));
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Exam Status");
+      XLSX.writeFile(book, $("class").value + "-exam-status.xlsx");
+    };
+    $("passwordForm").onsubmit = async event => {
+      event.preventDefault();
+      try {
+        await changePassword($("old").value, $("new").value);
+        $("msg").className = "msg ok"; $("msg").textContent = "Password updated.";
+        event.target.reset();
+      } catch (e) {
+        $("msg").className = "msg"; $("msg").textContent = "Could not update. Check your current password.";
+      }
+    };
+  </script>
+</body>
+</html>

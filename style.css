@@ -1,0 +1,23 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#f3f5fa;color:#1c2333}
+[hidden]{display:none!important}
+header{background:#1f3a8a;color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.avatar{width:46px;height:46px;border-radius:50%;background:#fff;color:#1f3a8a;display:grid;place-items:center;font-weight:700}
+.who{flex:1;min-width:160px}.who b{display:block}.who span{font-size:13px;opacity:.85}
+main{max-width:960px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 1px 4px #0001}
+h1,h2{margin:0 0 12px}h1{font-size:22px}h2{font-size:17px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid #cbd2e1;border-radius:8px;font:inherit;background:#fff}
+button{padding:10px 16px;border:0;border-radius:8px;background:#2547c9;color:#fff;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
+button.light{background:#e7ebf7;color:#1f3a8a}
+header button{margin:0}
+button:disabled{opacity:.5;cursor:default}
+.login{max-width:380px;margin:10vh auto;padding:0 16px}.login button{width:100%}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:170px}
+.msg{min-height:20px;margin:10px 0 0;font-size:14px;color:#b42318}.msg.ok{color:#067647}
+.table{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+th,td{text-align:left;padding:9px;border-bottom:1px solid #e6e9f2}
+td button{margin:0;padding:6px 10px;font-size:13px}
+.hint{font-size:13px;color:#5b647a}

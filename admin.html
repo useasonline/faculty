@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Portal</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="page" hidden>
+    <header>
+      <div class="avatar">A</div>
+      <div class="who"><b>Admin Portal</b><span>Faculty logins and class data</span></div>
+      <button class="light" id="logout">Log out</button>
+    </header>
+    <main>
+      <form class="card" id="create">
+        <h2>1. Create faculty login</h2>
+        <div class="row">
+          <div><label for="code">Faculty code</label><input id="code" required></div>
+          <div><label for="name">Full name</label><input id="name" required></div>
+        </div>
+        <div class="row">
+          <div><label for="department">Department</label><input id="department"></div>
+          <div><label for="password">Temporary password (8 or more)</label><input id="password" minlength="8" autocomplete="off" required></div>
+        </div>
+        <button>Create login</button>
+        <p class="msg" id="createMsg" role="status"></p>
+      </form>
+
+      <form class="card" id="upload">
+        <h2>2. Upload class data</h2>
+        <p class="hint">Excel or CSV with the columns: Roll No, Name, Exam, Status. Uploading the same class name again replaces its data.</p>
+        <div class="row">
+          <div><label for="faculty">Faculty</label><select id="faculty" required></select></div>
+          <div><label for="className">Class name</label><input id="className" placeholder="BSc CS 2A" required></div>
+        </div>
+        <label for="file">Sheet</label><input id="file" type="file" accept=".xlsx,.xls,.csv" required>
+        <button>Upload</button>
+        <p class="msg" id="uploadMsg" role="status"></p>
+      </form>
+
+      <section class="card">
+        <h2>Faculty accounts</h2>
+        <div class="table"><table>
+          <thead><tr><th>Code</th><th>Name</th><th>Classes</th><th>Access</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+      </section>
+    </main>
+  </div>
+  <script type="module">
+    import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
+    import { watchUser, roleOf, read, write, patch, logout, createLogin, validCode, safeKey } from "./firebase.js";
+    const $ = id => document.getElementById(id);
+    const say = (id, text, ok) => { $(id).className = ok ? "msg ok" : "msg"; $(id).textContent = text; };
+
+    watchUser(async user => {
+      if (!user) return location.replace("index.html");
+      if ((await roleOf(user.uid)).role !== "admin") return location.replace("index.html");
+      $("page").hidden = false;
+      refresh();
+    });
+    $("logout").onclick = logout;
+
+    async function refresh() {
+      const list = Object.entries((await read("faculty")) || {});
+      const selected = $("faculty").value;
+      $("faculty").replaceChildren(...list.filter(([, f]) => f.active)
+        .map(([uid, f]) => new Option(f.code + " - " + f.name, uid)));
+      if ([...$("faculty").options].some(o => o.value === selected)) $("faculty").value = selected;
+      $("rows").replaceChildren(...list.map(([uid, f]) => {
+        const tr = document.createElement("tr");
+        for (const value of [f.code, f.name, Object.values(f.classes || {}).join(", ") || "-"])
+          tr.insertCell().textContent = value;
+        const button = document.createElement("button");
+        button.className = "light";
+        button.textContent = f.active ? "Block" : "Unblock";
+        button.onclick = async () => { await write("faculty/" + uid + "/active", !f.active); refresh(); };
+        tr.insertCell().append(button);
+        return tr;
+      }));
+    }
+
+    $("create").onsubmit = async event => {
+      event.preventDefault();
+      const code = $("code").value.trim().toUpperCase();
+      if (!validCode(code)) return say("createMsg", "Code: 3-30 letters, numbers, - or _.");
+      const button = event.submitter; button.disabled = true;
+      try {
+        const uid = await createLogin(code, $("password").value);
+        await write("faculty/" + uid, { code, name: $("name").value.trim(),
+          department: $("department").value.trim(), active: true });
+        say("createMsg", "Login created for " + code + ".", true);
+        event.target.reset();
+        refresh();
+      } catch (e) {
+        say("createMsg", e.code === "auth/email-already-in-use"
+          ? "That faculty code already has a login." : "Failed: " + e.message);
+      }
+      button.disabled = false;
+    };
+
+    $("upload").onsubmit = async event => {
+      event.preventDefault();
+      const button = event.submitter; button.disabled = true;
+      try {
+        const book = XLSX.read(await $("file").files[0].arrayBuffer(), { raw: true });
+        const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { defval: "" });
+        const records = {};
+        rows.forEach((row, i) => {
+          const get = name => String(row[Object.keys(row).find(k => k.trim().toLowerCase() === name)] ?? "").trim();
+          const record = { roll: get("roll no"), name: get("name"), exam: get("exam"), status: get("status") };
+          if (Object.values(record).some(v => !v))
+            throw new Error("Row " + (i + 2) + " is missing Roll No, Name, Exam or Status.");
+          const key = safeKey(record.roll) + "__" + safeKey(record.exam);
+          if (records[key]) throw new Error("Row " + (i + 2) + " repeats the same roll number and exam.");
+          records[key] = record;
+        });
+        if (!rows.length) throw new Error("The sheet is empty.");
+        const className = $("className").value.trim(), id = safeKey(className);
+        if (!id) throw new Error("Enter a class name.");
+        // One atomic update: the records and the faculty's class list change together.
+        await patch({ ["records/" + id]: records,
+          ["faculty/" + $("faculty").value + "/classes/" + id]: className });
+        say("uploadMsg", rows.length + " records uploaded to " + className + ".", true);
+        $("file").value = "";
+        refresh();
+      } catch (e) { say("uploadMsg", e.message); }
+      button.disabled = false;
+    };
+  </script>
+</body>
+</html>
