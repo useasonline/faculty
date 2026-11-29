@@ -1,10 +1,25 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Admin Portal</title><link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Portal</title>
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
+  <div class="login" id="loginBox" hidden>
+    <form class="card" id="loginForm">
+      <h1>Admin Login</h1>
+      <label for="loginCode">Admin code or email</label>
+      <input id="loginCode" autocomplete="username" placeholder="admin or admin@adcrjy.com" required>
+      <label for="loginPassword">Password</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" required>
+      <button id="loginSubmit">Log in</button>
+      <p class="msg" id="loginMsg" role="alert"></p>
+    </form>
+  </div>
   <div id="page" hidden>
     <header>
       <div class="avatar">A</div>
@@ -20,7 +35,8 @@
         </div>
         <div class="row">
           <div><label for="department">Department</label><input id="department"></div>
-          <div><label for="password">Temporary password (8 or more)</label><input id="password" minlength="8" autocomplete="off" required></div>
+          <div><label for="password">Temporary password (8 or more)</label><input id="password" minlength="8"
+              autocomplete="off" required></div>
         </div>
         <button>Create login</button>
         <p class="msg" id="createMsg" role="status"></p>
@@ -28,7 +44,8 @@
 
       <form class="card" id="upload">
         <h2>2. Upload class data</h2>
-        <p class="hint">Excel or CSV with the columns: Roll No, Name, Exam, Status. Uploading the same class name again replaces its data.</p>
+        <p class="hint">Excel or CSV with the columns: Roll No, Name, Exam, Status. Uploading the same class name again
+          replaces its data.</p>
         <div class="row">
           <div><label for="faculty">Faculty</label><select id="faculty" required></select></div>
           <div><label for="className">Class name</label><input id="className" placeholder="BSc CS 2A" required></div>
@@ -40,26 +57,71 @@
 
       <section class="card">
         <h2>Faculty accounts</h2>
-        <div class="table"><table>
-          <thead><tr><th>Code / Email</th><th>Name</th><th>Classes</th><th>Access</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table></div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Code / Email</th>
+                <th>Name</th>
+                <th>Classes</th>
+                <th>Access</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
       </section>
     </main>
   </div>
   <script type="module">
     import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
-    import { watchUser, roleOf, read, write, patch, logout, createLogin, validCode, safeKey } from "./firebase.js";
+    import { watchUser, roleOf, read, write, patch, login, logout, createLogin, validCode, safeKey } from "./firebase.js";
     const $ = id => document.getElementById(id);
     const say = (id, text, ok) => { $(id).className = ok ? "msg ok" : "msg"; $(id).textContent = text; };
 
     watchUser(async user => {
-      if (!user) return location.replace("index.html");
-      if ((await roleOf(user.uid)).role !== "admin") return location.replace("index.html");
-      $("page").hidden = false;
-      refresh();
+      if (!user) {
+        $("page").hidden = true;
+        $("loginBox").hidden = false;
+        $("loginSubmit").disabled = false;
+        return;
+      }
+      try {
+        if ((await roleOf(user.uid)).role === "admin") {
+          $("loginBox").hidden = true;
+          $("page").hidden = false;
+          refresh();
+          return;
+        }
+        $("page").hidden = true;
+        $("loginBox").hidden = false;
+        $("loginSubmit").disabled = false;
+        $("loginMsg").textContent = "This account does not have admin access.";
+      } catch (e) {
+        $("page").hidden = true;
+        $("loginBox").hidden = false;
+        $("loginSubmit").disabled = false;
+        $("loginMsg").textContent = "Could not read the database. Check the database rules.";
+      }
     });
-    $("logout").onclick = logout;
+
+    $("loginForm").onsubmit = async event => {
+      event.preventDefault();
+      $("loginMsg").textContent = "";
+      if (!validCode($("loginCode").value)) {
+        $("loginMsg").textContent = "Enter a valid admin code or email.";
+        return;
+      }
+      $("loginSubmit").disabled = true;
+      try {
+        await login($("loginCode").value, $("loginPassword").value);
+      } catch (e) {
+        $("loginMsg").textContent = e.code === "auth/too-many-requests"
+          ? "Too many attempts. Try again later." : "Wrong admin code, email, or password.";
+        $("loginSubmit").disabled = false;
+      }
+    };
+    $("logout").onclick = () => logout(location.href);
 
     async function refresh() {
       const list = Object.entries((await read("faculty")) || {});
@@ -88,8 +150,10 @@
       const button = event.submitter; button.disabled = true;
       try {
         const uid = await createLogin(code, $("password").value);
-        await write("faculty/" + uid, { code, name: $("name").value.trim(),
-          department: $("department").value.trim(), active: true });
+        await write("faculty/" + uid, {
+          code, name: $("name").value.trim(),
+          department: $("department").value.trim(), active: true
+        });
         say("createMsg", "Login created for " + code + ".", true);
         event.target.reset();
         refresh();
@@ -120,8 +184,10 @@
         const className = $("className").value.trim(), id = safeKey(className);
         if (!id) throw new Error("Enter a class name.");
         // One atomic update: the records and the faculty's class list change together.
-        await patch({ ["records/" + id]: records,
-          ["faculty/" + $("faculty").value + "/classes/" + id]: className });
+        await patch({
+          ["records/" + id]: records,
+          ["faculty/" + $("faculty").value + "/classes/" + id]: className
+        });
         say("uploadMsg", rows.length + " records uploaded to " + className + ".", true);
         $("file").value = "";
         refresh();
@@ -130,4 +196,5 @@
     };
   </script>
 </body>
+
 </html>

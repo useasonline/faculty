@@ -42,9 +42,9 @@ export async function login(code, password) {
   await ready;
   return signInWithEmailAndPassword(auth, codeToEmail(code), password);
 }
-export async function logout() {
+export async function logout(to) {
   await signOut(auth);
-  location.replace("index.html");
+  location.replace(typeof to === "string" ? to : "index.html");
 }
 export const watchUser = callback => onAuthStateChanged(auth, callback);
 
