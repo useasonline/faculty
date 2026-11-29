@@ -15,7 +15,7 @@
       <form class="card" id="create">
         <h2>1. Create faculty login</h2>
         <div class="row">
-          <div><label for="code">Faculty code</label><input id="code" required></div>
+          <div><label for="code">Faculty code or email</label><input id="code" required></div>
           <div><label for="name">Full name</label><input id="name" required></div>
         </div>
         <div class="row">
@@ -41,7 +41,7 @@
       <section class="card">
         <h2>Faculty accounts</h2>
         <div class="table"><table>
-          <thead><tr><th>Code</th><th>Name</th><th>Classes</th><th>Access</th></tr></thead>
+          <thead><tr><th>Code / Email</th><th>Name</th><th>Classes</th><th>Access</th></tr></thead>
           <tbody id="rows"></tbody>
         </table></div>
       </section>
@@ -82,8 +82,9 @@
 
     $("create").onsubmit = async event => {
       event.preventDefault();
-      const code = $("code").value.trim().toUpperCase();
-      if (!validCode(code)) return say("createMsg", "Code: 3-30 letters, numbers, - or _.");
+      const raw = $("code").value.trim();
+      if (!validCode(raw)) return say("createMsg", "Enter a valid email or a 3-30 character code (letters, numbers, - or _).");
+      const code = raw.includes("@") ? raw.toLowerCase() : raw.toUpperCase();
       const button = event.submitter; button.disabled = true;
       try {
         const uid = await createLogin(code, $("password").value);
@@ -94,7 +95,7 @@
         refresh();
       } catch (e) {
         say("createMsg", e.code === "auth/email-already-in-use"
-          ? "That faculty code already has a login." : "Failed: " + e.message);
+          ? "That faculty code or email already has a login." : "Failed: " + e.message);
       }
       button.disabled = false;
     };

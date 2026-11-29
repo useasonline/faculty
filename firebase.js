@@ -24,9 +24,13 @@ const db = getDatabase(app);
 // Signed in only until the tab is closed (safer on shared college computers).
 const ready = setPersistence(auth, browserSessionPersistence);
 
-// Faculty type a code; Firebase needs an email, so we build one behind the scenes.
-export const codeToEmail = code => code.trim().toLowerCase() + "@faculty.example.com";
-export const validCode = code => /^[a-z0-9_-]{3,30}$/i.test(code.trim());
+// Faculty type a code or email; if a code is entered, build an email behind the scenes.
+const isEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
+export const codeToEmail = value => {
+  const trimmed = value.trim().toLowerCase();
+  return trimmed.includes("@") ? trimmed : trimmed + "@faculty.example.com";
+};
+export const validCode = value => /^[a-z0-9_-]{3,30}$/i.test(value.trim()) || isEmail(value);
 // Database keys cannot contain . # $ [ ] /
 export const safeKey = text => String(text).trim().replace(/[.#$\[\]\/]/g, "-");
 

@@ -8,8 +8,8 @@
   <div class="login">
     <form class="card" id="form">
       <h1>Faculty Portal</h1>
-      <label for="code">Faculty code</label>
-      <input id="code" autocomplete="username" required>
+      <label for="code">Faculty code or email</label>
+      <input id="code" autocomplete="username" placeholder="CS01 or name@adcrjy.com" required>
       <label for="password">Password</label>
       <input id="password" type="password" autocomplete="current-password" required>
       <button id="submit">Log in</button>
@@ -36,12 +36,12 @@
     $("form").addEventListener("submit", async event => {
       event.preventDefault();
       $("msg").textContent = "";
-      if (!validCode($("code").value)) { $("msg").textContent = "Enter a valid faculty code."; return; }
+      if (!validCode($("code").value)) { $("msg").textContent = "Enter a valid faculty code or email."; return; }
       $("submit").disabled = true;
       try { await login($("code").value, $("password").value); }
       catch (e) {
         $("msg").textContent = e.code === "auth/too-many-requests"
-          ? "Too many attempts. Try again later." : "Wrong faculty code or password.";
+          ? "Too many attempts. Try again later." : "Wrong faculty code, email, or password.";
         $("submit").disabled = false;
       }
     });
